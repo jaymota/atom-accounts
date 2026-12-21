@@ -80,12 +80,19 @@ Deno.serve(async (req) => {
   // says nothing about the business: then use the conversation's.
   const about = `${subject} ${names.join(' ')}`
   const business = findBusiness(about, newPart(body), gst) ?? findBusiness(about, body, gst) ?? earlier?.find((e) => e.business)?.business ?? null
-  const { error } = await db.from('inbox_emails').insert({
+  const { data: saved, error } = await db.from('inbox_emails').insert({
     gmail_id: gmailId, thread_id: String(m.threadId ?? '') || null, from_addr: from, from_name: String(m.fromName ?? '').slice(0, 200) || null,
     subject, received_at: when.toISOString(), body_text: keep ? body : null, files, kind, business,
     guess: keep ? guessEmail(subject, body) : {}, bank_change: keep && bankChanged(subject, body),
     status: keep && needsLook ? 'new' : 'ignored',
-  })
+  }).select('id').maybeSingle()
   if (error && error.code !== '23505') return json(req, { error: error.message }, 500)
-  return json(req, { ok: true, kind })
+  // Make the bill by itself when everything is clear, or note why a person is needed.
+  let result = 'stored'
+  if (saved) {
+    const { data: r, error: autoErr } = await db.rpc('auto_email', { p_email: saved.id })
+    if (autoErr) console.error('auto_email failed:', autoErr.message)
+    else result = String(r)
+  }
+  return json(req, { ok: true, kind, result })
 })

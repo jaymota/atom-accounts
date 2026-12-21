@@ -7,6 +7,10 @@ const ALL: Role[] = ['admin', 'accounts', 'team']
 
 export const PAGE_ROLES: Record<string, Role[]> = {
   '/': MONEY,
+  '/problems': MONEY,
+  '/to-pay': MONEY,
+  '/bank': MONEY,
+  '/upload': MONEY,
   '/inbox': MONEY,
   '/email/:id': MONEY,
   '/claims': ['team'],

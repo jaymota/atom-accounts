@@ -78,6 +78,8 @@ export function findKind(subject: string, body: string, fileNames: string[] = []
   if (/\brequest(ing)?\b[^.\n]{0,40}\bpayment\b|\bpayment\s+request\b|\b(please|kindly)\s+(pay|process|release|clear|make)\b|\bpayment\b[^.\n]{0,30}\b(due|pending|overdue|outstanding)\b/i.test(all)) return 'request'
   // Bank details or an IFSC code in a new email: someone wants us to pay.
   if (!reply && /\b(ifsc|ifs code|bank details|account number|a\/c\s*no)\b/i.test(top)) return 'request'
+  // Tax summaries from the accountant are information, not a bill to pay.
+  if (/\bgstr[\s-]*\d|\btds\s+(working|summary)\b/i.test(subj)) return 'other'
   if (/\breimburs|\bexpense(s)?\s+(claim|sheet|report)\b/i.test(all)) return 'expense'
   if (/\b(invoice|proforma|bill|quotation|debit note|credit note)\b/i.test(`${all} ${fileNames.join(' ').replace(/[_-]/g, ' ')}`)) return 'bill'
   return 'other'
@@ -92,6 +94,19 @@ const line = (text: string, label: string) =>
 
 const OURS = /atom\s*(eats|foods|consult)/i
 
+/** "Urgent: Payment Request for Royal Courier Pvt. Ltd" → "Royal Courier Pvt. Ltd". */
+export function subjectVendor(subject: string): string | undefined {
+  const s = subject.replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '').replace(/^\s*(urgent|important)\s*[:\-–]?\s*/i, '')
+  const m = s.match(/(?:payment\s+request|request(?:ing)?\s+(?:for\s+)?(?:the\s+)?payment|tax\s+invoice|invoice)(?:\s+(for|from|of|to))?\s*[:\-–]?\s+(.+)$/i)
+  if (!m) return undefined
+  const v = m[2].split(/\s+[-–(]\s*|\s+for\s+(?:the\s+)?(?:project|month)\b|\s*\/\//i)[0]
+    .replace(/\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\W*\d{0,4}$/i, '').replace(/[\s.,:;-]+$/, '').trim()
+  if (v.length < 3 || OURS.test(v) || !/[A-Za-z]{3}/.test(v) || /^\W*(\d|#)|:-|soft copy/i.test(v) || !/[A-Z]/.test(v[0])) return undefined
+  // "… for Butter Flavour" names the goods, not the vendor, unless it looks like a company.
+  if (/^for$/i.test(m[1] ?? '') && !/\b(pvt|private|ltd|limited|llp|industries|enterprises?|corporation|traders|co\.?)\b/i.test(v) && !/^[A-Z0-9 &.]+$/.test(v)) return undefined
+  return v.slice(0, 120)
+}
+
 export function guessEmail(subject: string, body: string): Guess {
   const top = newPart(body)
   const names = [
@@ -100,6 +115,7 @@ export function guessEmail(subject: string, body: string): Guess {
     line(top, "company(?:'s)? name"),
     line(top, 'name'),
     top.match(/\b(?:by|from|to)\s+([A-Z][\w&.'’ ]{2,60}?(?:Pvt\.?\s*Ltd|Private Limited|LLP|Ltd|Limited|Enterprises|Corporation|Traders)\b\.?)/)?.[1],
+    subjectVendor(subject),
   ]
   const vendor = names.map((n) => n?.trim()).find((n) => n && n.length > 2 && !OURS.test(n))
   return clean({ vendor, amount: findAmount(withoutSignature(top)), project: line(top, 'project(?: name)?'), bill_no: findBillNo(subject) })

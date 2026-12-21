@@ -8,7 +8,11 @@ import { BUSINESS_NAMES, ROLE_NAMES, canMoney } from '../lib/format'
 
 const LINKS = [
   { to: '/', label: 'Home', end: true },
-  { to: '/inbox', label: 'Inbox', badge: true },
+  { to: '/problems', label: 'Problems', badge: true },
+  { to: '/to-pay', label: 'To pay' },
+  { to: '/bank', label: 'Bank' },
+  { to: '/upload', label: 'Friday upload' },
+  { to: '/inbox', label: 'Emails' },
   { to: '/claims', label: 'Expense claims' },
   { to: '/logins', label: 'Logins' },
   { to: '/activity', label: 'Activity' },
@@ -19,7 +23,7 @@ export default function Layout() {
   const { me, signOut } = useAuth()
   const { business, choose } = useBusiness()
   const counts = useCounts(canMoney(me?.role))
-  const toCheck = counts && business ? counts[business] + counts.unsure : 0
+  const toCheck = counts && business ? counts.problems[business] : 0
   return (
     <div className="min-h-screen bg-soft">
       <header className="sticky top-0 z-10 border-b border-brand/15 bg-soft print:hidden">

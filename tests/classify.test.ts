@@ -1,6 +1,6 @@
 // All names, numbers and amounts here are made up.
 import { describe, expect, it } from 'vitest'
-import { bankChanged, findAmount, findBusiness, findKind, guessEmail, hideAccounts, newPart, readBill, readDate } from '../supabase/functions/_shared/classify'
+import { subjectVendor, bankChanged, findAmount, findBusiness, findKind, guessEmail, hideAccounts, newPart, readBill, readDate } from '../supabase/functions/_shared/classify'
 
 const REQUEST = `Dear all,
 Requesting the payment for Mango Flavour
@@ -77,5 +77,16 @@ describe('bills', () => {
     const t = `Tax Invoice\nInvoice No. Dated\nSample Foods Pvt Ltd Invoice No. Dated\n12, Some Road, SF/26-27/45 3-Oct-26\nGSTIN/UIN: 27DDDDD0000D1Z5\nTotal 0.800 kg.\nTotal 5.500 kg.\n₹ 4,321.00\nTaxable Total 4,115.00 205.75`
     expect(readBill('Sample Co LLP\nGrand Total 12345.6').amount).toBe(12345.6)
     expect(readBill(t)).toMatchObject({ vendor: 'Sample Foods Pvt Ltd', bill_no: 'SF/26-27/45', bill_date: '2026-10-03', amount: 4321 })
+  })
+})
+
+describe('vendor from the subject', () => {
+  it('reads company names and skips goods', () => {
+    expect(subjectVendor('Urgent: Payment Request for Sample Courier Pvt. Ltd')).toBe('Sample Courier Pvt. Ltd')
+    expect(subjectVendor('Advance Payment Request - Sample Plast Industries')).toBe('Sample Plast Industries')
+    expect(subjectVendor('Tax Invoice - Sample Chips')).toBe('Sample Chips')
+    expect(subjectVendor('Requesting the payment for Butter Flavour')).toBeUndefined()
+    expect(subjectVendor('Invoice Soft Copy :- 2611.')).toBeUndefined()
+    expect(subjectVendor("Fwd: Tax Invoice - Sample Flea Market December'26 (Attn: Atom Eats )")).toBe('Sample Flea Market')
   })
 })

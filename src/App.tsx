@@ -13,6 +13,10 @@ import Inbox from './pages/Inbox'
 import Layout from './pages/Layout'
 import Login from './pages/Login'
 import Logins from './pages/Logins'
+import Problems from './pages/Problems'
+import ToPay from './pages/ToPay'
+import Bank from './pages/Bank'
+import Upload from './pages/Upload'
 
 /** A page this login may not open sends it to its own start page. */
 function Only({ path, children }: { path: string; children: ReactNode }) {
@@ -37,6 +41,10 @@ function Gate() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Only path="/"><Home /></Only>} />
+          <Route path="problems" element={<Only path="/problems"><Problems /></Only>} />
+          <Route path="to-pay" element={<Only path="/to-pay"><ToPay /></Only>} />
+          <Route path="bank" element={<Only path="/bank"><Bank /></Only>} />
+          <Route path="upload" element={<Only path="/upload"><Upload /></Only>} />
           <Route path="inbox" element={<Only path="/inbox"><Inbox /></Only>} />
           <Route path="email/:id" element={<Only path="/email/:id"><EmailPage /></Only>} />
           <Route path="claims" element={<Only path="/claims"><Claims /></Only>} />
