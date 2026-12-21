@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* One set of colour names; each business fills them in. The login and "choose" screens are plain. */
+:root {
+  --brand: #292524;
+  --brand-dark: #0c0a09;
+  --soft: #f5f5f4;
+  --accent: #e7e5e4;
+  --on-accent: #292524;
+  --font: "Poppins", "Prompt", ui-sans-serif, system-ui, sans-serif;
+}
+/* Atom Eats, from atomeats.com */
+[data-business="eats"] {
+  --brand: #324298;
+  --brand-dark: #26337a;
+  --soft: #fff1d6;
+  --accent: #fff05c;
+  --on-accent: #324298;
+  --font: "Poppins", ui-sans-serif, system-ui, sans-serif;
+}
+/* Atom Consultancy, from atomconsulting.in */
+[data-business="consultancy"] {
+  --brand: #1f8a84;
+  --brand-dark: #176a65;
+  --soft: #fff9f3;
+  --accent: #d1eff1;
+  --on-accent: #176a65;
+  --font: "Prompt", ui-sans-serif, system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-soft: var(--soft);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --font-sans: var(--font);
+}
+
+body {
+  background: var(--soft);
+}
