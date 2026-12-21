@@ -90,3 +90,33 @@ describe('vendor from the subject', () => {
     expect(subjectVendor("Fwd: Tax Invoice - Sample Flea Market December'26 (Attn: Atom Eats )")).toBe('Sample Flea Market')
   })
 })
+
+describe('the team’s fixed email format', () => {
+  const FORMAT = `Business: Atom Eats
+Vendor: Sample Packaging Pvt Ltd
+Amount: ₹12,345.50
+Invoice no: SP/1234
+Due date: 28 Dec 2026
+
+Thanks,
+Someone
+Atom Eats | Atom Consultancy
+
+---------- Forwarded message ---------
+From: Sample Packaging <bills@example.com>
+Subject: Invoice
+Please find the invoice. Total: 99,999. Kindly pay to our new bank account.`
+  const SUBJECT = 'Payment request - Sample Packaging Pvt Ltd - Atom Eats'
+
+  it('reads every field from the top block', () => {
+    expect(findKind(SUBJECT, FORMAT, ['invoice.pdf'])).toBe('request')
+    expect(findBusiness(SUBJECT, newPart(FORMAT))).toBe('eats')
+    expect(guessEmail(SUBJECT, FORMAT)).toMatchObject({ vendor: 'Sample Packaging Pvt Ltd', amount: 12345.5, bill_no: 'SP/1234', due_date: '2026-12-28' })
+  })
+
+  it('takes the business line over anything else', () => {
+    expect(findBusiness('Payment request - X - Atom Eats', 'Business: Consultancy\nProject: Test Bar')).toBe('consultancy')
+    expect(findBusiness('Payment request', 'Business: Atom Consultancy\nVendor: X')).toBe('consultancy')
+    expect(guessEmail('Payment request', 'Business: Consultancy\nVendor: Sample Foods\nAmount: 5000\nProject: Test Bar')).toMatchObject({ vendor: 'Sample Foods', amount: 5000, project: 'Test Bar' })
+  })
+})

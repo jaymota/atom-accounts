@@ -39,7 +39,10 @@ export function findAmount(text: string): number | undefined {
 }
 
 export function findBusiness(subject: string, body: string, gstins: Gstins = {}): Business | null {
-  const explicit = body.match(/^\s*company(?:'s)?\s*name\s*[:\-–]\s*(.+)$/im)?.[1] ?? ''
+  // "Company: Atom Eats" or "Business: Consultancy" on a line of its own says it outright.
+  const explicit = body.match(/^\s*(?:company|business)(?:'s)?(?:\s*name)?\s*[:\-–]\s*(.+)$/im)?.[1] ?? ''
+  const said = /\b(eats|foods)\b/i.test(explicit) === /\bconsult/i.test(explicit) ? null : /\bconsult/i.test(explicit) ? 'consultancy' : 'eats'
+  if (said) return said
   const of = (t: string): Business | null => {
     const e = /atom\s*(eats|foods)/i.test(t), c = /atom\s*consult(ancy|ing\b)(?!\.in)/i.test(t)
     return e === c ? null : e ? 'eats' : 'consultancy'
@@ -118,7 +121,11 @@ export function guessEmail(subject: string, body: string): Guess {
     subjectVendor(subject),
   ]
   const vendor = names.map((n) => n?.trim()).find((n) => n && n.length > 2 && !OURS.test(n))
-  return clean({ vendor, amount: findAmount(withoutSignature(top)), project: line(top, 'project(?: name)?'), bill_no: findBillNo(subject) })
+  const due = line(top, 'due(?: date)?|pay(?:ment)? by')
+  return clean({
+    vendor, amount: findAmount(withoutSignature(top)), project: line(top, 'project(?: name)?'),
+    bill_no: findBillNo(subject) ?? findBillNo(withoutSignature(top)), due_date: due ? readDate(due) : undefined,
+  })
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
