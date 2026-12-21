@@ -67,6 +67,11 @@ export function findKind(subject: string, body: string, fileNames: string[] = []
   const subj = subject.replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, '')
   const reply = /^\s*re\s*:/i.test(subject)
   const sentences = `${reply ? '' : subj}\n${top}`.split(/[\n!?]|\.(?=\s|$)/)
+  // Bank and marketplace emails say what they are in the subject.
+  if (/\bpayments?\s*\||\b(payouts?|settlement|remittance|credit (intimation|advice|alert)|credited)\b/i.test(subj)) return 'money_in'
+  if (/\b(transaction receipt|e-?payment|debit (advice|intimation|alert)|payment advice)\b/i.test(subj)) return 'paid'
+  // Adverts and newsletters, not about a deal of ours.
+  if (!reply && !fileNames.length && /\bunsubscribe\b/i.test(body) && !/\b(re|fwd?)\s*:/i.test(subject)) return 'other'
   if (sentences.some((s) => !NOT_YET.test(s) && PAID.some((p) => p.test(s)))) return 'paid'
   const all = `${subj}\n${top}`
   if (/\b(payout|settlement|remittance)\b/i.test(all)) return 'money_in'
