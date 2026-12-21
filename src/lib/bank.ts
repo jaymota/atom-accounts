@@ -111,6 +111,19 @@ export function readHdfc(rows: unknown[][]): Statement {
  * Who a bank line is with, from the narration: "UPI-RAMESH TEA STALL-…" → RAMESH TEA STALL.
  * `match` is the part of the narration to remember for next time.
  */
+/** How the money moved, from the start of the narration. */
+export type PayMethod = 'upi' | 'transfer' | 'card' | 'cheque' | 'cash' | 'other'
+export const isUpi = (narration: string) => /^\s*UPI-/i.test(narration)
+export function payMethod(narration: string): PayMethod {
+  const n = narration.trim().toUpperCase()
+  if (isUpi(n)) return 'upi'
+  if (/^(NEFT|RTGS|IMPS)\b|^FT\b|^\d{8,}[:-]|^A2AINT/.test(n)) return 'transfer'
+  if (/^(CRV )?POS\b|^ME DC SI\b|^DC INTL\b/.test(n)) return 'card'
+  if (/^CHQ\b|\bCHQ DEP\b/.test(n)) return 'cheque'
+  if (/^(ATW|NWD|CASH)\b|CASH DEP/.test(n)) return 'cash'
+  return 'other'
+}
+
 export function bankParty(narration: string): { name: string; match: string } {
   const n = narration.replace(/\s+/g, ' ').trim()
   const parts = n.split('-').map((p) => p.trim())

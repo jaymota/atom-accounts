@@ -78,6 +78,11 @@ export function Badge({ children, tone = 'stone' }: { children: ReactNode; tone?
   return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${c}`}>{children}</span>
 }
 
+/** Marks a UPI bank line. */
+export function UpiTag() {
+  return <span className="mr-1.5 inline-block rounded bg-sky-600 px-1.5 py-0.5 align-middle text-[10px] font-bold tracking-wide text-white">UPI</span>
+}
+
 // Atom Eats logo from the atomeats.com store; Atom Consulting logo from this site.
 const EATS_LOGO = 'https://atomeats.com/cdn/shop/files/AtomEats_Logo.png?v=1729704984&width=320'
 

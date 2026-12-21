@@ -1,12 +1,12 @@
 // The only list people need to work through: what the system couldn't do on its own.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Card, ErrorBox, Input, OkBox, Select } from '../components/ui'
+import { Button, Card, ErrorBox, Input, OkBox, Select, UpiTag } from '../components/ui'
 import { readBill, type Gstins } from '../../supabase/functions/_shared/classify'
 import { useBusiness } from '../lib/business'
 import { inboxChanged } from '../lib/counts'
 import { BUSINESS_NAMES, inr, istDate, type Business } from '../lib/format'
-import { CATEGORY_NAMES, bankParty } from '../lib/bank'
+import { CATEGORY_NAMES, bankParty, isUpi } from '../lib/bank'
 import type { Email, Entry } from '../lib/inbox'
 import { supabase } from '../lib/supabase'
 
@@ -15,6 +15,9 @@ interface Line {
   suggest_bill: string | null; bill?: Entry | null
 }
 
+type Group = { total: number; lines: unknown[] }
+const count = (gs: Group[]) => gs.reduce((n, g) => n + g.lines.length, 0)
+const sum = (gs: Group[]) => gs.reduce((n, g) => n + g.total, 0)
 const nice = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 
 export default function Problems() {
@@ -42,18 +45,23 @@ export default function Problems() {
 
   const matches = lines?.filter((l) => l.suggest_bill && l.bill) ?? []
   const groups = useMemo(() => {
-    const m = new Map<string, { key: string; name: string; match: string; dir: 'in' | 'out'; lines: Line[]; total: number }>()
+    const m = new Map<string, { key: string; name: string; match: string; dir: 'in' | 'out'; upi: boolean; lines: Line[]; total: number }>()
     for (const l of lines ?? []) {
       if (l.suggest_bill && l.bill) continue
       const p = bankParty(l.narration)
       const dir = l.amount_in > 0 ? 'in' : 'out'
-      const key = `${dir}|${p.name}`
-      const g = m.get(key) ?? { key, name: p.name, match: p.match, dir, lines: [], total: 0 }
+      const upi = isUpi(l.narration)
+      const key = `${upi}|${dir}|${p.name}`
+      const g = m.get(key) ?? { key, name: p.name, match: p.match, dir, upi, lines: [], total: 0 }
       g.lines.push(l); g.total += l.amount_in || l.amount_out
       m.set(key, g)
     }
     return [...m.values()].sort((a, b) => b.total - a.total)
   }, [lines])
+
+  const others = groups.filter((g) => !g.upi)
+  const upis = groups.filter((g) => g.upi)
+  const upiIn = upis.filter((g) => g.dir === 'in'), upiOut = upis.filter((g) => g.dir === 'out')
 
   if (!business) return null
   const nothing = emails?.length === 0 && lines?.length === 0
@@ -96,11 +104,26 @@ export default function Problems() {
         </section>
       )}
 
-      {groups.length > 0 && (
+      {others.length > 0 && (
         <section className="space-y-2">
-          <h3 className="font-bold text-stone-800">Bank lines to explain ({lines!.length - matches.length}, grouped by name)</h3>
+          <h3 className="font-bold text-stone-800">Bank transfers, cards and cheques to explain ({count(others)}, grouped by name)</h3>
           <p className="text-sm text-stone-600">Say once what a name is. With “Remember”, future lines with that name are sorted by themselves.</p>
-          {groups.map((g) => <GroupFix key={g.key} group={g} onDone={changed} onError={setError} />)}
+          {others.map((g) => <GroupFix key={g.key} group={g} onDone={changed} onError={setError} />)}
+        </section>
+      )}
+
+      {upis.length > 0 && (
+        <section className="space-y-3 rounded-2xl border-2 border-sky-300 bg-sky-50 p-3">
+          <div>
+            <h3 className="font-bold text-sky-900">UPI payments to explain ({count(upis)})</h3>
+            <p className="text-sm text-sky-900/80">
+              In: <b>{inr(sum(upiIn))}</b> ({count(upiIn)} lines) · Out: <b>{inr(sum(upiOut))}</b> ({count(upiOut)} lines)
+            </p>
+          </div>
+          {upiIn.length > 0 && <h4 className="text-sm font-bold uppercase tracking-wide text-sky-900">UPI money in</h4>}
+          {upiIn.map((g) => <GroupFix key={g.key} group={g} onDone={changed} onError={setError} />)}
+          {upiOut.length > 0 && <h4 className="text-sm font-bold uppercase tracking-wide text-sky-900">UPI money out</h4>}
+          {upiOut.map((g) => <GroupFix key={g.key} group={g} onDone={changed} onError={setError} />)}
         </section>
       )}
     </div>
@@ -108,7 +131,7 @@ export default function Problems() {
 }
 
 function GroupFix({ group: g, onDone, onError }: {
-  group: { name: string; match: string; dir: 'in' | 'out'; lines: Line[]; total: number }
+  group: { name: string; match: string; dir: 'in' | 'out'; upi: boolean; lines: Line[]; total: number }
   onDone: (m: string) => void; onError: (m: string) => void
 }) {
   const [cat, setCat] = useState(g.dir === 'in' ? 'customer' : 'vendor')
@@ -119,7 +142,7 @@ function GroupFix({ group: g, onDone, onError }: {
   return (
     <Card>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="font-semibold">{g.name || '(no name)'} <span className="text-sm font-normal text-stone-500">· {g.dir === 'in' ? 'money in' : 'money out'}</span></div>
+        <div className="font-semibold">{g.upi && <UpiTag />}{g.name || '(no name)'} <span className="text-sm font-normal text-stone-500">· {g.dir === 'in' ? 'money in' : 'money out'}</span></div>
         <div className="text-sm"><b>{inr(g.total)}</b> · {g.lines.length} line{g.lines.length === 1 ? '' : 's'}</div>
       </div>
       <button type="button" className="mt-1 text-xs text-stone-500 underline" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} the lines</button>

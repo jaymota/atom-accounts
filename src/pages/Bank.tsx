@@ -1,10 +1,10 @@
 // Every bank line and what it is, plus the remembered rules that sort them.
 import { useCallback, useEffect, useState } from 'react'
-import { Badge, Button, Card, ErrorBox, Input, Select } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Input, Select, UpiTag } from '../components/ui'
 import { useBusiness } from '../lib/business'
 import { inboxChanged } from '../lib/counts'
 import { inr, istDate } from '../lib/format'
-import { CATEGORY_NAMES, bankParty } from '../lib/bank'
+import { CATEGORY_NAMES, bankParty, isUpi } from '../lib/bank'
 import { supabase } from '../lib/supabase'
 
 interface Line {
@@ -19,6 +19,8 @@ export default function Bank() {
   const [tab, setTab] = useState<'lines' | 'rules'>('lines')
   const [cat, setCat] = useState('')
   const [q, setQ] = useState('')
+  const [via, setVia] = useState<'' | 'upi' | 'not_upi'>('')
+  const [upiMonth, setUpiMonth] = useState<{ inN: number; inSum: number; outN: number; outSum: number; from: string } | null>(null)
   const [rows, setRows] = useState<Line[] | null>(null)
   const [rules, setRules] = useState<Rule[] | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -35,14 +37,30 @@ export default function Bank() {
       .eq('business', business).order('txn_date', { ascending: false }).order('pos', { ascending: false }).limit(300)
     if (cat === 'none') req = req.is('category', null)
     else if (cat) req = req.eq('category', cat)
+    if (via === 'upi') req = req.ilike('narration', 'UPI-%')
+    else if (via === 'not_upi') req = req.not('narration', 'ilike', 'UPI-%')
     const s = q.trim().replace(/[%,()]/g, ' ')
     if (s) req = req.or(`narration.ilike.%${s}%,party.ilike.%${s}%`)
     req.then(({ data, error: e }) => {
       setError(e?.message ?? '')
       setRows(((data ?? []) as Line[]).map((l) => ({ ...l, amount_in: Number(l.amount_in), amount_out: Number(l.amount_out), balance: Number(l.balance) })))
     })
-  }, [business, tab, cat, q])
+  }, [business, tab, cat, q, via])
   useEffect(() => { load() }, [load])
+
+  // UPI totals for the month of the latest bank line.
+  useEffect(() => {
+    if (!business) return
+    ;(async () => {
+      const { data: last } = await supabase.from('bank_lines').select('txn_date').eq('business', business).order('txn_date', { ascending: false }).limit(1).maybeSingle()
+      if (!last) { setUpiMonth(null); return }
+      const from = `${last.txn_date.slice(0, 7)}-01`
+      const { data } = await supabase.from('bank_lines').select('amount_in, amount_out').eq('business', business).ilike('narration', 'UPI-%').gte('txn_date', from).limit(5000)
+      const t = { inN: 0, inSum: 0, outN: 0, outSum: 0, from }
+      for (const r of data ?? []) { const i = Number(r.amount_in), o = Number(r.amount_out); if (i) { t.inN++; t.inSum += i } else { t.outN++; t.outSum += o } }
+      setUpiMonth(t)
+    })()
+  }, [business, rows])
 
   return (
     <div className="space-y-4">
@@ -59,11 +77,26 @@ export default function Bank() {
 
       {tab === 'lines' && (
         <>
-          <div className="grid gap-2 sm:grid-cols-2">
+          {upiMonth && (upiMonth.inN + upiMonth.outN > 0) && (
+            <button type="button" onClick={() => setVia(via === 'upi' ? '' : 'upi')}
+              className={`w-full rounded-2xl border-2 p-3 text-left ${via === 'upi' ? 'border-sky-600 bg-sky-100' : 'border-sky-300 bg-sky-50'}`}>
+              <div className="text-sm font-bold text-sky-900"><UpiTag />UPI since {istDate(upiMonth.from)}</div>
+              <div className="mt-1 text-sm text-sky-900">
+                In <b>{inr(upiMonth.inSum)}</b> ({upiMonth.inN}) · Out <b>{inr(upiMonth.outSum)}</b> ({upiMonth.outN})
+                <span className="ml-2 text-xs underline">{via === 'upi' ? 'Show all lines' : 'Show only UPI'}</span>
+              </div>
+            </button>
+          )}
+          <div className="grid gap-2 sm:grid-cols-3">
             <Select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Show">
               <option value="">All lines</option>
               <option value="none">Not sorted yet</option>
               {Object.entries(CATEGORY_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </Select>
+            <Select value={via} onChange={(e) => setVia(e.target.value as typeof via)} aria-label="Paid by">
+              <option value="">UPI and everything else</option>
+              <option value="upi">Only UPI</option>
+              <option value="not_upi">Everything except UPI</option>
             </Select>
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or narration" aria-label="Search" />
           </div>
@@ -71,10 +104,10 @@ export default function Bank() {
             <Card className="!p-0">
               <ul className="divide-y divide-stone-100">
                 {rows.map((l) => (
-                  <li key={l.id} className="px-4 py-3">
+                  <li key={l.id} className={`px-4 py-3 ${isUpi(l.narration) ? 'border-l-4 border-sky-400 bg-sky-50/60' : ''}`}>
                     <div className="flex justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold">{l.party ?? bankParty(l.narration).name}</div>
+                        <div className="text-sm font-semibold">{isUpi(l.narration) && <UpiTag />}{l.party ?? bankParty(l.narration).name}</div>
                         <div className="truncate text-xs text-stone-500" title={l.narration}>{istDate(l.txn_date)} · {l.narration}</div>
                       </div>
                       <div className="shrink-0 text-right">

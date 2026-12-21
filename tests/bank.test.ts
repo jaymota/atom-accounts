@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bankParty } from '../src/lib/bank'
+import { bankParty, isUpi, payMethod } from '../src/lib/bank'
 
 // Made-up narrations in the shapes HDFC prints.
 describe('names from bank narrations', () => {
@@ -19,4 +19,20 @@ describe('names from bank narrations', () => {
   it.each(cases)('%s', (narration, name, match) => {
     expect(bankParty(narration)).toEqual({ name, match })
   })
+})
+
+describe('how the money moved', () => {
+  it.each([
+    ['UPI-SAMPLE TRADERS-******1234@YBL-YESB0YBLUPI-111122223333-UPI', 'upi'],
+    ['UPI-AUTOPAY-SAMPLESOFT-****@ICICI-ICIC0DC0099-1111-M', 'upi'],
+    ['NEFT CR-ICIC0SF0002-SAMPLE FOODS PVT LTD-ATOM FOODS LLP-IN1111', 'transfer'],
+    ['IMPS-111122223333-SAMPLE GIFTS-ICIC-XXXXXXXX1234-X', 'transfer'],
+    ['11112222333344:FT - CR - 11112222333344 - SAMPLE RETAIL', 'transfer'],
+    ['11112222333344-TPT-NOVEMBER-SAMPLE PERSON', 'transfer'],
+    ['POS 123456XXXXXX1234 111122223333 27NOV26 18:49:41 2233554466 SAMPLESHOP', 'card'],
+    ['ME DC SI 123456XXXXXX1234 SAMPLESOFT', 'card'],
+    ['CHQ DEP - CTS CLG2 - MUMBAI CLEARING: SAMPLE CHEMIST :SAMPLE BANK', 'cheque'],
+    ['ATW-123456XXXXXX1234-S1AW0001-MUMBAI', 'cash'],
+    ['SOUND BOX RENTAL NOV26 ABC123', 'other'],
+  ])('%s', (n, m) => { expect(payMethod(n)).toBe(m); expect(isUpi(n)).toBe(m === 'upi') })
 })
