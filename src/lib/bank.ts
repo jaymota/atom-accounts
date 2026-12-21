@@ -114,19 +114,37 @@ export function readHdfc(rows: unknown[][]): Statement {
 export function bankParty(narration: string): { name: string; match: string } {
   const n = narration.replace(/\s+/g, ' ').trim()
   const parts = n.split('-').map((p) => p.trim())
-  const masked = (s: string) => !s || /^[X*#\d]+$/i.test(s.replace(/\s/g, '')) || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(s)
+  // Account numbers, masked names (*****INIF, XXXXXXX8122) and IFSC codes are not names.
+  const masked = (s: string) => !s || /\*|X{4,}/i.test(s) || /^[#\d\s]+$/.test(s) || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(s)
+  const longNumber = (s: string) => /^\d{8,}$/.test(s.replace(/\s/g, ''))
+  /** "…-50200062867966 - BEAUTIFU RETAIL" — the name comes right after the account number. */
+  const afterNumber = () => {
+    const i = parts.findIndex((p, k) => k > 0 && longNumber(p))
+    return i > 0 ? parts.slice(i + 1).find((p) => /[A-Z]{3}/i.test(p) && !masked(p)) ?? '' : ''
+  }
   let name = ''
   const head = parts[0].toUpperCase()
-  if (head === 'UPI') name = masked(parts[1]) ? (parts[2] ?? '').split('@')[0] : parts[1]
-  else if (/^(NEFT|RTGS) (CR|DR)$/.test(head)) name = /internal ac/i.test(parts[2] ?? '') ? parts[3] ?? '' : parts[2] ?? ''
+  if (head === 'UPI') {
+    const rest = parts[1]?.toUpperCase() === 'AUTOPAY' ? parts.slice(2) : parts.slice(1)
+    name = masked(rest[0] ?? '') ? (rest[1] ?? '').split('@')[0] : rest[0] ?? ''
+    if (masked(name) || /^\d/.test(name) && !/[A-Z]{3}/i.test(name)) return { name: 'UPI with no name', match: '' }
+  }
+  else if (/^(NEFT|RTGS) (CR|DR)$/.test(head)) name = (/internal ac/i.test(parts[2] ?? '') ? parts[3] ?? '' : parts[2] ?? '').replace(/\s+INT AC\b.*$/i, '')
   else if (parts[1]?.toUpperCase() === 'TPT') name = parts[3] ?? parts[2] ?? ''
   else if (head === 'IMPS') name = parts.slice(1).find((p) => !masked(p) && /[A-Z]{3}/i.test(p)) ?? ''
-  else if (/^FT\b/.test(head)) name = parts[parts.length - 1]
+  else if (/(^|:)\s*FT\b|^\d{8,}:/.test(head) || /^A2AINT/.test(head)) name = afterNumber() || parts[parts.length - 1]
+  else if (/^CHQ DEP\b/.test(head)) name = n.match(/CLEARING:\s*([^:]+)/i)?.[1] ?? ''
   else if (/^ME DC SI\b/.test(head)) name = n.replace(/^ME DC SI\s+[\dX*]+\s*/i, '').split(/\s{2,}|-/)[0]
-  if (!name || masked(name)) name = n.replace(/[\d*#]{4,}/g, ' ').split(/[-:]/).map((p) => p.trim()).filter(Boolean).slice(0, 2).join(' ')
+  else if (/^(CRV )?POS\b/.test(head) && !/RVSL/.test(n)) name = n.replace(/^(CRV )?POS\s+[\dX*]+\s+(\d{6,}\s+\d{2}[A-Z]{3}\d{2}\s+[\d:]+\s+\S+\s+)?/i, '')
+  else if (/^\w+\/\w+$/.test(n)) name = n.split('/')[1]
+  if (!name || masked(name)) name = afterNumber()
+  if (!name || masked(name)) name = n.replace(/[\d*#]{4,}/g, ' ').replace(/\b[A-Z]{3}\d{2}\b/g, ' ').split(/[-:]/).map((p) => p.trim()).filter(Boolean).slice(0, 2).join(' ')
   name = name.replace(/\s+/g, ' ').trim().slice(0, 60)
   // The words to remember must appear in the narration exactly as written.
   const low = n.toLowerCase()
-  const match = low.includes(name.toLowerCase()) ? name.toLowerCase() : name.toLowerCase().split(' ').filter((w) => low.includes(w)).sort((a, b) => b.length - a.length)[0] ?? ''
+  const words = name.toLowerCase().split(' ')
+  // The longest run of words from the start that is in the narration, else the longest single word.
+  const lead = words.map((_, i) => words.slice(0, words.length - i).join(' ')).find((w) => w.length >= 6 && low.includes(w))
+  const match = lead ?? words.filter((w) => low.includes(w)).sort((a, b) => b.length - a.length)[0] ?? ''
   return { name, match }
 }
